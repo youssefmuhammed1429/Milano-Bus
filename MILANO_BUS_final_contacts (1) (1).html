@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Milano Bus</title>
+<meta name="claude:search" content="Milano Bus is an Arabic student bus booking app. Students choose a departure and return time for the next trip day and see announcements. The owner side builds schedules per date, watches bookings live and groups return trips. Dark charcoal look with red and gold accents, like a shuttle or commuter booking app.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0d0f;--cd:#17171b;--ln:#2b2b31;--rd:#d71920;--gd:#c9a24b;--tx:#f5f2ed;--mu:#9b9ba4;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 Cairo,Tahoma,Arial,sans-serif}
+#app{max-width:640px;margin:auto;padding:14px 14px 90px}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.lg{font-size:28px;font-weight:900;font-style:italic}.lg i{color:var(--rd)}
+nav{display:flex;gap:6px;overflow-x:auto;margin:6px 0 14px;border-bottom:1px solid var(--ln)}
+nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--mu);font:inherit;padding:8px 12px}
+nav .on{color:var(--tx);border-color:var(--rd)}
+.c{background:var(--cd);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:12px}
+.c h2{margin:0 0 8px;font-size:18px}.mu{color:var(--mu);font-size:14px}.gd{color:var(--gd)}
+input,select,textarea{width:100%;background:#101013;color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:11px;margin:6px 0;font:inherit}
+button{font:inherit;cursor:pointer}
+.b{background:var(--rd);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:700}
+.g{background:none;color:var(--gd);border:1px solid var(--gd);border-radius:10px;padding:6px 12px;text-decoration:none}
+.w{width:100%;margin-top:8px}
+a.b,a.g{display:block;text-align:center;margin-top:8px;text-decoration:none}
+a{color:var(--gd)}
+.ch{background:#101013;color:var(--tx);border:1px solid var(--ln);border-radius:20px;padding:8px 14px;margin:4px}
+.ch.on{background:var(--rd);border-color:var(--rd)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--ln)}
+.row select{width:auto}
+.gr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.k{background:var(--cd);border:1px solid var(--ln);border-radius:14px;padding:12px;color:var(--mu);font-size:14px}.k b{display:block;font-size:28px;color:var(--gd)}
+.ts{position:fixed;inset-inline:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--gd);color:#111;padding:12px;border-radius:12px;text-align:center;font-weight:700}
+</style>
+</head>
+<body><div id="app"></div><div id="ts" class="ts" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+const UN=['جامعة حورس','جامعة المنصورة الأهلية','جامعة الدلتا','جامعة المنصورة الجديدة'];
+const $=s=>document.querySelector(s),J=a=>a.join(''),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),ph=p=>String(p??'').replace(/\D/g,'');
+const pad=n=>String(n).padStart(2,'0'),add=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const isOpen=d=>new Date()<new Date(d+'T12:00:00'),fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
+const tm=t=>{const[h,m]=String(t).split(':'),x=+h;return(x%12||12)+':'+m+(x<12?' ص':' م')};
+const act=d=>Object.keys(d||{}).filter(k=>d[k]).sort(),all=d=>Object.keys(d||{}).sort();
+let db,uid,admin=false,ready=false;
+const S={st:{},bk:{},sc:{},as:{},nw:[],tab:'book',mode:'t',ad:add(1),date:'',dep:'',ret:''};
+const me=()=>admin?null:S.st[uid],dates=()=>[add(0),add(1)].filter(d=>isOpen(d)&&act(S.sc[d]?.dep).length+act(S.sc[d]?.ret).length);
+const pick=d=>{S.date=d;const c=(S.bk[uid]?.days||{})[d]||{};S.dep=c.dep||'';S.ret=c.ret||''};
+const toast=t=>{const x=$('#ts');x.textContent=t;x.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>x.hidden=true,2500)};
+const dateBar=()=>`<div class=c><input type=date data-a=adate value="${S.ad}"><span class=mu>${fmt(S.ad)}</span></div>`;
+const edit=fn=>{const c=JSON.parse(JSON.stringify(S.sc[S.ad]||{}));c.dep??={};c.ret??={};fn(c);return db.doc('sched/'+S.ad).set(c)};
+
+function vReg(){return `<div class=c><h2>إكمال بيانات الطالب</h2><p class=mu>حسابك مفعل تلقائيًا. أكمل بياناتك للمتابعة والحجز دون انتظار موافقة الإدارة.</p><input id=rn placeholder="الاسم بالكامل"><input id=rp type=tel inputmode=tel placeholder="رقم الهاتف"><select id=ru>${J(UN.map(u=>`<option>${u}</option>`))}</select><button class="b w" data-a=reg>حفظ البيانات والمتابعة</button></div>`}
+function vBook(){const m=me();if(!m)return vReg();if(m.active===false)return '<div class=c>الحساب موقوف حاليا. تواصل مع الشركة.</div>';
+ const ds=dates();if(!ds.length)return '<div class=c>لا توجد رحلات متاحة للحجز الآن.</div>';
+ if(!ds.includes(S.date))pick(ds[0]);
+ const sc=S.sc[S.date]||{},cur=(S.bk[uid]?.days||{})[S.date],ch=(k,s)=>{const l=act(s);return l.length?J(l.map(t=>`<button class="ch${t===S[k]?' on':''}" data-a=${k} data-v="${e(t)}">${e(tm(t))}</button>`)):'<span class=mu>لا توجد مواعيد</span>'};
+ return `<div class=c>${J(ds.map(d=>`<button class="ch${d===S.date?' on':''}" data-a=d data-v="${d}">${fmt(d)}</button>`))}</div><div class=c><b>رحلة الذهاب</b><div>${ch('dep',sc.dep)}</div></div><div class=c><b>رحلة العودة</b><div>${ch('ret',sc.ret)}</div></div><button class="b w" data-a=bk>${cur?'تحديث الحجز':'تأكيد الحجز'}</button>`}
+function vMine(){const days=S.bk[uid]?.days||{},ks=Object.keys(days).sort().reverse();
+ return ks.length?J(ks.map(d=>{const x=days[d],f=S.as[d]?.[uid];return `<div class=c><b>${fmt(d)}</b><div>ذهاب: ${x.dep?e(tm(x.dep)):'—'}</div><div>عودة: ${x.ret?e(tm(x.ret)):'—'}${f&&x.ret?` <span class=gd>الموعد المؤكد ${e(tm(f))}</span>`:''}</div>${isOpen(d)?`<button class=g data-a=ed data-v="${d}">تعديل</button> <button class=g data-a=cx data-v="${d}">إلغاء</button>`:''}</div>`})):'<div class=c>لا توجد حجوزات بعد.</div>'}
+function vMore(){const n=S.nw.filter(x=>x.uni==='all'||x.uni===me()?.uni).sort((a,b)=>b.ts-a.ts).slice(0,5);
+ return (n.length?`<div class=c><h2>الإعلانات</h2>${J(n.map(x=>`<div class=row><span>${e(x.text)}</span></div>`))}</div>`:'')
+ +`<div class=c><h2>Contact the Company / تواصل مع الشركة</h2><p class=mu>مديرا الشركة</p>
+<div style="font-weight:700;margin:10px 0 6px" dir=ltr>Abed Elsayed</div><div class=row><a class="b" href="tel:01011337726">اتصال 01011337726</a><a class="g" href="https://wa.me/201011337726" target="_blank" rel="noopener">واتساب</a></div>
+<div style="font-weight:700;margin:16px 0 6px" dir=ltr>Ahmed Abed</div><div class=row><a class="b" href="tel:01019352576">اتصال 01019352576</a><a class="g" href="https://wa.me/201019352576" target="_blank" rel="noopener">واتساب</a></div></div>
+<div class=c><h2>تواصل مع المشرف</h2><div style="font-weight:700;margin:10px 0 6px" dir=ltr>Esraa</div><div class=row><a class="b" href="tel:01069031293">اتصال 01069031293</a><a class="g" href="https://wa.me/201069031293" target="_blank" rel="noopener">واتساب</a></div></div>
+<div class=c><h2>Contact the Developer / تواصل مع المطور</h2><div dir=ltr style="text-align:right">Youssef Muhammad Fathy Youssef</div><a class=b href="tel:01558797805">اتصال 01558797805</a><a class=g href="https://wa.me/201558797805" target=_blank rel=noopener>WhatsApp 01558797805</a><a class=g href="mailto:youssefmuhammed723@gmail.com">youssefmuhammed723@gmail.com</a></div>`}
+
+function initials(name){const words=String(name||'').trim().split(/\s+/).filter(Boolean);return e(words.slice(0,2).map(x=>x[0]).join('')||'م')}
+function avatar(m,size=104){return m?.avatar?`<img src="${m.avatar}" alt="صورة الحساب" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:2px solid var(--gd)">`:`<div style="width:${size}px;height:${size}px;border-radius:50%;display:grid;place-items:center;background:#292329;border:2px solid var(--gd);color:var(--gd);font-size:${Math.round(size*.38)}px;font-weight:900">${initials(m?.name)}</div>`}
+function vProfile(){const m=me();if(!m)return vReg();return `<div class=c style="text-align:center"><h2>الملف الشخصي</h2><div style="display:flex;justify-content:center;margin:14px 0">${avatar(m,112)}</div><div style="font-weight:700;font-size:18px">${e(m.name)}</div><div class=mu>${e(m.email||'')}</div><div class=mu>${e(m.phone||'')}</div><div class=mu>${e(m.uni||'')}</div><input id=avatarFile type=file accept="image/*" hidden><button class="b w" data-a=pickphoto>اختيار صورة من المعرض</button>${m.avatar?'<button class="g w" data-a=removephoto>حذف الصورة والعودة للحرف الافتراضي</button>':''}<p class=mu>الصورة اختيارية، ويمكنك تغييرها أو حذفها في أي وقت.</p></div>`}
+
+function vDash(){const bs=Object.values(S.bk),on=bs.filter(b=>b.days?.[S.ad]),stu=Object.values(S.st);
+ return dateBar()+`<div class=gr><div class=k><b>${stu.length}</b>إجمالي الطلاب</div><div class=k><b>${bs.reduce((n,b)=>n+Object.keys(b.days||{}).length,0)}</b>إجمالي الحجوزات</div><div class=k><b>${on.filter(b=>b.days[S.ad].dep).length}</b>رحلات الذهاب</div><div class=k><b>${on.filter(b=>b.days[S.ad].ret).length}</b>رحلات العودة</div></div><div class=c><b>الطلاب حسب الجامعة</b>${J(UN.map(u=>`<div class=row><span>${u}</span><b class=gd>${stu.filter(s=>s.uni===u).length}</b></div>`))}</div>`}
+function vSched(){const s=S.sc[S.ad]||{},col=(k,t)=>`<div class=c><b>${t}</b>${J(all(s[k]).map(x=>`<div class=row><span>${e(tm(x))}</span><span><button class=g data-a=tg data-k=${k} data-v="${e(x)}">${s[k][x]?'مفعل':'معطل'}</button> <button class=g data-a=dl data-k=${k} data-v="${e(x)}">حذف</button></span></div>`))}</div>`;
+ return dateBar()+col('dep','رحلات الذهاب')+col('ret','رحلات العودة')+`<div class=c><input type=time id=nt><select id=nk><option value=dep>ذهاب</option><option value=ret>عودة</option></select><button class="b w" data-a=addt>إضافة موعد</button></div>`}
+function vBks(){const on=Object.values(S.bk).filter(b=>b.days?.[S.ad]).sort((a,b)=>(a.days[S.ad].dep||'').localeCompare(b.days[S.ad].dep||''));
+ return dateBar()+(on.length?J(on.map(b=>{const x=b.days[S.ad];return `<div class=c><b>${e(b.name)}</b> <span class=mu>${e(b.uni)}</span><div><a href="tel:${ph(b.phone)}">${ph(b.phone)}</a></div><div>ذهاب ${x.dep?e(tm(x.dep)):'—'} / عودة ${x.ret?e(tm(x.ret)):'—'}</div></div>`})):'<div class=c>لا توجد حجوزات لهذا اليوم.</div>')
+ +`<div class=c><b>الطلاب</b>${J(Object.entries(S.st).map(([id,s])=>`<div class=row><span>${e(s.name)} <span class=mu>${ph(s.phone)}</span></span><button class=g data-a=act data-v="${e(id)}">${s.active===false?'تفعيل':'إيقاف'}</button></div>`))}</div>`}
+function vRet(){
+ const rt=all(S.sc[S.ad]?.ret),requests=Object.values(S.bk).filter(b=>b.days?.[S.ad]?.ret).sort((a,b)=>a.days[S.ad].ret.localeCompare(b.days[S.ad].ret));
+ const assigned=S.as[S.ad]||{},groups={};
+ requests.forEach(b=>{const f=assigned[b.uid];if(f&&rt.includes(f)&&f>=b.days[S.ad].ret)(groups[f]??=[]).push(b)});
+ const pending=requests.filter(b=>!assigned[b.uid]||!rt.includes(assigned[b.uid])||assigned[b.uid]<b.days[S.ad].ret);
+ const controls=requests.map(b=>{const r=b.days[S.ad].ret,f=assigned[b.uid];return `<div class=row><div style="flex:1;min-width:0"><b>${e(b.name)}</b> <span class=mu>${e(b.uni)}</span><div class=mu>طلب الرجوع من ${e(tm(r))}</div><a href="tel:${ph(b.phone)}">${ph(b.phone)}</a></div><select data-a=fin data-v="${e(b.uid)}"><option value="">${f?'إلغاء التحديد':'اختر موعد الرحلة'}</option>${J(rt.filter(t=>t>=r).map(t=>`<option value="${e(t)}"${t===f?' selected':''}>${e(tm(t))}</option>`))}</select></div>`}).join('');
+ const groupCards=Object.keys(groups).sort().map(t=>`<div class=c><b>رحلة العودة ${e(tm(t))}</b><div class=gd>عدد الطلاب المعيّنين: ${groups[t].length}</div>${J(groups[t].map(b=>`<div class=row><span>${e(b.name)} <span class=mu>${e(b.uni)}</span></span><span class=mu>طلب ${e(tm(b.days[S.ad].ret))}</span></div>`))}</div>`).join('');
+ const total=requests.length,done=requests.length-pending.length,groupCount=Object.keys(groups).length;
+ return dateBar()+`<div class=gr><div class=k><b>${total}</b>إجمالي طلبات العودة</div><div class=k><b>${done}</b>تم تعيينهم</div><div class=k><b>${pending.length}</b>لم يتم تعيينهم</div><div class=k><b>${groupCount}</b>رحلات فعلية</div></div><div class=c><b>تقرير العودة لهذا اليوم</b><p class=mu>إجمالي الطلاب المطلوب عودتهم: ${total} — المعيّنون: ${done} — غير المعيّنين: ${pending.length}.</p></div><div class=c><b>طلبات العودة وتحديد موعد الرحلة الفعلي</b><p class=mu>يمكن ضم صاحب الموعد المبكر إلى رحلة لاحقة لتجميع الطلاب، لكن لا يجوز إرجاع أي طالب قبل الوقت الذي طلبه. اختر الموعد النهائي لكل طالب؛ لن يُعتبر الطالب مُعيّنًا لرحلة قبل اختيار الإدارة.</p>${requests.length?controls:'<div class=mu>لا توجد حجوزات عودة لهذا اليوم.</div>'}</div><h3>التجميع النهائي حسب موعد انطلاق الرحلة</h3>${groupCards||'<div class=c>لم يتم تجميع أي طلاب في رحلات بعد.</div>'}${pending.length?`<div class=c><b>طلاب لم يتم تعيينهم لرحلة (${pending.length})</b><div class=mu>اختر لهم موعدًا مناسبًا من القائمة أعلاه.</div>${J(pending.map(b=>`<div class=row>${e(b.name)} — طلب ${e(tm(b.days[S.ad].ret))}</div>`))}</div>`:''}`;
+}
+function vSet(){const m=S.mt,news=[...S.nw].sort((a,b)=>b.ts-a.ts);return `<div class=c><b>إرسال إعلان</b><textarea id=nx rows=3 placeholder="نص الإعلان"></textarea><select id=nu><option value=all>كل الطلاب</option>${J(UN.map(u=>`<option>${u}</option>`))}</select><button class="b w" data-a=nw>إرسال</button></div><div class=c><b>إدارة الإعلانات (${news.length})</b>${news.length?J(news.map(x=>`<div class=row style="align-items:flex-start"><div style="flex:1;min-width:0"><div>${e(x.text)}</div><small class=mu>${e(x.uni==='all'?'كل الطلاب':x.uni)}</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class=g data-a=nedit data-v="${e(x.id)}">تعديل</button><button class=g data-a=ndel data-v="${e(x.id)}">حذف</button></div></div>`)):'<p class=mu>لا توجد إعلانات حاليًا.</p>'}</div>`}
+
+const V={dash:vDash,sc:vSched,bks:vBks,ret:vRet,set:vSet,book:vBook,mine:vMine,profile:vProfile,more:vMore};
+function render(f){const a=document.activeElement;if(!f&&a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#app').contains(a))return;
+ const A=admin,T=A?[['dash','اللوحة'],['sc','الجداول'],['bks','الحجوزات'],['ret','العودة'],['set','الإعدادات']]:[['book','احجز'],['mine','حجوزاتي'],['profile','حسابي'],['more','المزيد']];
+ const body=!ready?'<div class=c>جار التحميل…</div>':!uid?vAuth():V[S.tab]();
+ $('#app').innerHTML=`<header><div><b class=lg>Milano <i>Bus</i></b><br><small class=gd dir=ltr>Travel Smart .. Travel Better</small></div>${uid?'<button class=g data-a=out>خروج</button>':''}</header>`+(uid?`<nav>${J(T.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-a=tab data-v=${k}>${t}</button>`))}</nav>`:'')+`<main>${body}</main>`}
+
+async function save(){const d=S.date,x=S.sc[d]||{};
+ if(!isOpen(d))return toast('هذا اليوم غير متاح للحجز');
+ if(!(S.dep||S.ret))return toast('اختر موعد الذهاب أو العودة');
+ if((S.dep&&!x.dep?.[S.dep])||(S.ret&&!x.ret?.[S.ret]))return toast('هذا الموعد لم يعد متاحا');
+ const m=me(),old=(S.bk[uid]?.days||{})[d];
+ if(old&&old.dep===S.dep&&old.ret===S.ret)return toast('لديك حجز مسجل بالفعل لهذا اليوم');
+ const days={...(S.bk[uid]?.days||{}),[d]:{dep:S.dep,ret:S.ret}};
+ await db.doc('bookings/'+uid).set({uid,name:m.name,phone:m.phone,uni:m.uni,days});toast(old?'تم تحديث الحجز':'تم تأكيد الحجز')}
+async function cancel(d){if(!isOpen(d))return;if(!confirm('هل أنت متأكد من إلغاء حجز هذا اليوم؟'))return;const days={...S.bk[uid].days};delete days[d];await db.doc('bookings/'+uid).set({...S.bk[uid],days});toast('تم إلغاء الحجز')}
+
+$('#app').onclick=async ev=>{const t=ev.target.closest('[data-a]');if(!t||/SELECT|INPUT/.test(t.tagName))return;document.activeElement?.blur?.();
+ const a=t.dataset.a,v=t.dataset.v,k=t.dataset.k;
+ try{
+  if(a==='out'){await sb.auth.signOut();location.reload();return}
+  else if(a==='sw')S.up=!S.up;
+  else if(a==='pickphoto'){$('#avatarFile').click();return}
+  else if(a==='removephoto'){if(!confirm('هل تريد حذف صورة الحساب؟'))return;await db.doc('students/'+uid).update({avatar:null});toast('تم حذف الصورة')} 
+  else if(a==='lg'){if(!await login())return}
+  else if(a==='su'){if(!await signup())return}
+  else if(a==='tab')S.tab=v;
+  else if(a==='d')pick(v);
+  else if(a==='dep'||a==='ret')S[a]=S[a]===v?'':v;
+  else if(a==='ed'){pick(v);S.tab='book'}
+  else if(a==='bk')await save();
+  else if(a==='cx')await cancel(v);
+  else if(a==='reg'){if(admin)return toast('هذه معاينة لواجهة الطالب فقط؛ لا يمكن إنشاء حساب طالب من حساب الأدمن');const n=$('#rn').value.trim(),p=ph($('#rp').value);if(n.length<3||!/^01[0125]\d{8}$/.test(p))return toast('تحقق من الاسم ورقم الهاتف');
+   await db.doc('students/'+uid).set({name:n,phone:p,uni:$('#ru').value,active:true,ts:Date.now()});toast('تم إنشاء الحساب')}
+  else if(a==='tg')await edit(c=>c[k][v]=c[k][v]?0:1);
+  else if(a==='dl')await edit(c=>delete c[k][v]);
+  else if(a==='addt'){const x=$('#nt').value;if(!x)return toast('اختر الوقت');await edit(c=>c[$('#nk').value][x]=1)}
+  else if(a==='act')await db.doc('students/'+v).update({active:S.st[v].active===false});
+  else if(a==='nw'){const x=$('#nx').value.trim();if(!x)return toast('اكتب نص الإعلان');await db.collection('news').add({text:x,uni:$('#nu').value,ts:Date.now()});toast('تم إرسال الإعلان')}
+  else if(a==='nedit'){const item=S.nw.find(x=>x.id===v);if(!item)return toast('الإعلان غير موجود');const next=prompt('عدّل نص الإعلان:',item.text||'');if(next===null)return;if(!next.trim())return toast('نص الإعلان لا يمكن أن يكون فارغًا');const {id,...data}=item;await db.doc('news/'+id).set({...data,text:next.trim(),editedAt:Date.now()});toast('تم تعديل الإعلان')}
+  else if(a==='ndel'){const item=S.nw.find(x=>x.id===v);if(!item)return toast('الإعلان غير موجود');if(!confirm('هل تريد حذف هذا الإعلان نهائيًا؟'))return;await db.collection('news').remove(v);toast('تم حذف الإعلان نهائيًا')}
+ }catch(x){toast('تعذر تنفيذ العملية')}
+ render(1)};
+$('#app').onchange=async ev=>{const t=ev.target,a=t.dataset.a;
+ if(t.id==='avatarFile'){
+  const file=t.files?.[0];if(!file)return;
+  if(!file.type.startsWith('image/'))return toast('اختر ملف صورة صالحًا');
+  if(file.size>8*1024*1024)return toast('حجم الصورة كبير؛ اختر صورة أقل من 8 ميجابايت');
+  try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});
+   const img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=reject;x.src=data});
+   const canvas=document.createElement('canvas'),scale=Math.min(1,512/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   const avatar=canvas.toDataURL('image/jpeg',0.78);if(avatar.length>450000)return toast('الصورة كبيرة بعد الضغط؛ اختر صورة أصغر');
+   await db.doc('students/'+uid).update({avatar});toast('تم حفظ صورة الحساب');
+  }catch(err){toast('تعذر تحميل الصورة')}finally{t.value=''}
+  return;
+ }
+ if(a==='adate'){if(t.value)S.ad=t.value;return render(1)}
+ if(a==='fin'){try{const u=t.dataset.v,r=S.bk[u].days[S.ad].ret,next={...(S.as[S.ad]||{})};if(!t.value){delete next[u];await db.doc('assign/'+S.ad).set(next);toast('تم إلغاء تعيين الرحلة')}else{if(t.value<r)return toast('لا يمكن اختيار موعد أبكر من موعد الطالب');if(!all(S.sc[S.ad]?.ret).includes(t.value))return toast('موعد الرحلة غير متاح في جدول الإدارة');next[u]=t.value;await db.doc('assign/'+S.ad).set(next);toast('تم تعيين الطالب للرحلة')}}catch(x){toast('تعذر الحفظ')}render(1)}};
+
+const SB_URL='https://nvxzrjjlzeeulhyinsvl.supabase.co',SB_KEY='sb_publishable_qDwz_GVEgf7jVIpQs2-XHg_JSPKfM-X';
+if(!/^https:\/\//.test(SB_URL)){$('#app').innerHTML='<div class=c>افتح الملف وضع رابط ومفتاح Supabase في أول هذا الجزء.</div>';throw new Error('config')}
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const watch=(c,f,er,i)=>{const load=async()=>{let q=sb.from('docs').select('id,data').eq('col',c);if(i)q=q.eq('id',i);const{data,error}=await q;if(error)return er&&er(error);f({docs:data.map(r=>({id:r.id,data:()=>r.data}))})};
+ load();sb.channel('w'+Math.random()).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'col=eq.'+c},load).subscribe();setInterval(load,60000)};
+const put=async(c,i,d)=>{const{error}=await sb.from('docs').upsert({col:c,id:i,data:d});if(error)throw error};
+db={doc:p=>{const[c,i]=p.split('/');return{set:d=>put(c,i,d),update:async d=>{const{data:r}=await sb.from('docs').select('data').eq('col',c).eq('id',i).maybeSingle();return put(c,i,{...r?.data,...d})},onSnapshot:(f,er)=>watch(c,s=>{const d=s.docs[0];f({exists:!!d,data:()=>d?.data()})},er,i)}},
+ collection:c=>({add:async d=>{const{error}=await sb.from('docs').insert({col:c,id:crypto.randomUUID(),data:d});if(error)throw error},remove:async id=>{const{error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error)throw error},onSnapshot:(f,er)=>watch(c,f,er)})};
+function vAuth(){const up=S.up;return `<div class=c><h2>${up?'إنشاء حساب جديد':'تسجيل الدخول'}</h2>${up?'<input id=rn placeholder="الاسم بالكامل">':''}<input id=rp type=email inputmode=email placeholder="البريد الإلكتروني" autocomplete="username"><input id=rw type=password placeholder="كلمة المرور" autocomplete="${up?'new-password':'current-password'}">${up?'<input id=phone type=tel inputmode=tel placeholder="رقم الهاتف">': ''}${up?`<select id=ru>${J(UN.map(u=>`<option>${u}</option>`))}</select>`:''}<button class="b w" data-a=${up?'su':'lg'}>${up?'إنشاء الحساب':'دخول'}</button><button class="g w" data-a=sw>${up?'عندي حساب':'حساب جديد'}</button><p class=mu>${up?'بعد إنشاء الحساب يتم تفعيله تلقائيًا ويمكنك الحجز فورًا دون موافقة الإدارة.':'سجّل الدخول باستخدام البريد الإلكتروني وكلمة المرور فقط.'}</p></div>`}
+let started=false;
+async function start(){const{data:{session}}=await sb.auth.getSession();if(!session)return false;uid=session.user.id;
+ admin=!!(await sb.from('admins').select('uid')).data?.length;if(started)return true;started=true;
+ const map=(k,s)=>{S[k]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]))},er=()=>toast('تعذر تحميل البيانات'),on=(p,f)=>db.collection(p).onSnapshot(s=>{f(s);render()},er);
+ on('sched',s=>map('sc',s));on('assign',s=>map('as',s));on('news',s=>S.nw=s.docs.map(d=>({...d.data(),id:d.id})));
+ if(admin){S.mode='a';S.tab='dash';on('students',s=>map('st',s));on('bookings',s=>map('bk',s))}
+ else{db.doc('students/'+uid).onSnapshot(s=>{S.st=s.exists?{[uid]:s.data()}:{};render()},er);db.doc('bookings/'+uid).onSnapshot(s=>{S.bk=s.exists?{[uid]:s.data()}:{};render()},er)}
+ return true}
+async function login(){const email=$('#rp').value.trim().toLowerCase(),w=$('#rw').value;
+ if(!/^\S+@\S+\.\S+$/.test(email)){toast('أدخل بريدًا إلكترونيًا صحيحًا');return false}
+ const{error}=await sb.auth.signInWithPassword({email,password:w});
+ if(error){toast('البريد الإلكتروني أو كلمة المرور غير صحيحة');return false}return start()}
+async function signup(){const n=$('#rn').value.trim(),email=$('#rp').value.trim().toLowerCase(),p=ph($('#phone').value),w=$('#rw').value,u=$('#ru').value;
+ if(n.length<3||!/^\S+@\S+\.\S+$/.test(email)||!/^01[0125]\d{8}$/.test(p)||w.length<6){toast('أدخل الاسم وبريدًا إلكترونيًا صحيحًا ورقم هاتف صحيحًا وكلمة مرور 6 أحرف على الأقل');return false}
+ const{data,error}=await sb.auth.signUp({email,password:w});
+ if(error){const m=String(error.message||'');toast(/rate limit/i.test(m)?'تم تجاوز حد التسجيل المؤقت في Supabase. انتظر قبل إعادة المحاولة أو استخدم حسابًا موجودًا.':'فشل التسجيل: '+m);return false}
+ if(!data.session){toast('تم إنشاء الحساب. إذا طُلب تأكيد البريد، أكّده أولًا ثم سجّل الدخول.');return false}
+ uid=data.user.id;
+ await db.doc('students/'+uid).set({name:n,email,phone:p,uni:u,active:true,ts:Date.now()});
+ await start();return true}
+(async()=>{try{await start()}catch(x){}ready=true;render(1)})();
+render(1);
+</script></body></html>
